@@ -1462,6 +1462,40 @@ static char *tool_edit(const char *path, const char *find, const char *replace,
     return r.d;
 }
 
+/* Check against the same schema we sent to the model. Put the notes first
+ * so a long tool result cannot push them past the cutoff. */
+static char *note_unknown_args(const char *name, const json_value_t *args, char *result) {
+    json_value_t *tools = json_parse(TOOLS_JSON);
+    json_value_t *tool, *props = NULL;
+    sb_t b;
+
+    for (int i = 0; (tool = json_at(tools, i)); i++) {
+        const char *n = json_str(json_path(tool, "function.name"));
+        if (n && strcmp(n, name) == 0) {
+            props = json_path(tool, "function.parameters.properties");
+            break;
+        }
+    }
+    if (props && sb_init(&b)) {
+        for (int i = 0; i < args->count; i++) {
+            if (json_get(props, args->keys[i])) continue;
+            char *key = json_quote_alloc(args->keys[i]);
+            if (!key) continue;
+            sb_printf(&b, "note: ignored unknown argument %s\n", key);
+            free(key);
+        }
+        if (b.len && sb_puts(&b, result)) {
+            sb_term(&b);
+            free(result);
+            result = b.d;
+        } else {
+            sb_free(&b);
+        }
+    }
+    json_free(tools);
+    return result;
+}
+
 static char *run_tool(const agent_config_t *cfg, const char *name, const char *args_json) {
     const char *args_text = (args_json && *args_json) ? args_json : "{}";
     json_value_t *args = json_parse(args_text);
@@ -1533,7 +1567,7 @@ static char *run_tool(const agent_config_t *cfg, const char *name, const char *a
 
     set_status(cfg, NULL);
     /* Whatever a tool produced, it may not exceed what one message may carry. */
-    result = result_cap(result, rmax);
+    result = result_cap(note_unknown_args(name, args, result), rmax);
     {
         /* One line, so a command that spans lines or runs long does not break
          * the transcript. Red when the tool could not do its job. */
