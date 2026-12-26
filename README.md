@@ -170,6 +170,10 @@ export LLM_MODEL=your-model
 | `edit` | replace an exact snippet in a text file, instead of rewriting the whole file |
 | `grep` | find a literal string in files, recursively |
 
+If a call includes an argument the tool doesn't know, its result names the
+ignored argument. For example, `grep` still runs a case-sensitive search with
+`ignorecase`, but the note lets the model retry with `ignore_case`.
+
 No tool may return more than a quarter of `IGOR_CONTEXT_TOKENS`; anything longer
 is cut and the cut is reported, so a result is never mistaken for the whole
 story. `read_file` and `grep` can be asked for the rest in pieces.
